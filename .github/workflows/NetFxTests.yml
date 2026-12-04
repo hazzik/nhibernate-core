@@ -1,0 +1,48 @@
+name: .NET Framework
+
+on:
+  push:
+    branches:
+      - system-data-sqlite-netfx
+  workflow_dispatch:
+
+jobs:
+  sqlite:
+    strategy:
+      fail-fast: false
+      matrix:
+        ARCH: [x86, x64]
+    runs-on: windows-latest
+    name: SQLite - net48 - ${{matrix.ARCH}}
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+      with:
+        show-progress: false
+
+    - name: Set up .NET
+      uses: actions/setup-dotnet@v6
+      with:
+        global-json-file: global.json
+
+    - name: Build
+      run: |
+        pwsh -noprofile -command "& ./build.ps1 -TaskList Set-Configuration,Build -properties @{'Database' = 'SQLite';'ConnectionString'='Data Source=${{github.workspace}}\current-test-configuration\NHibernate.db;DateTimeFormatString=yyyy-MM-dd HH:mm:ss.FFFFFFF;'}"
+
+    - name: Restore NUnit console
+      working-directory: Tools
+      run: dotnet restore ./packages.csproj --packages .
+
+    - name: Test
+      shell: pwsh
+      run: |
+        $console = (Get-ChildItem ./Tools -Recurse -Filter nunit3-console.exe | Select-Object -First 1).FullName
+        $failed = 0
+        foreach ($project in 'NHibernate.TestDatabaseSetup', 'NHibernate.Test', 'NHibernate.Test.VisualBasic') {
+          $runArgs = @("src/$project/bin/Release/net48/$project.dll", '--labels=Before', '--noresult')
+          if ('${{matrix.ARCH}}' -eq 'x86') { $runArgs += '--x86' }
+          & $console @runArgs
+          if ($LASTEXITCODE -ne 0) { $failed++ }
+        }
+        exit $failed
