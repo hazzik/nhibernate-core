@@ -7,13 +7,13 @@ on:
   workflow_dispatch:
 
 jobs:
-  sqlite:
+  teamcity:
     strategy:
       fail-fast: false
       matrix:
-        ARCH: [x86, x64]
+        CONFIG: [sqlite32, sqlite64]
     runs-on: windows-latest
-    name: SQLite - net48 - ${{matrix.ARCH}}
+    name: TeamCity ${{matrix.CONFIG}}
 
     steps:
     - name: Checkout
@@ -26,23 +26,6 @@ jobs:
       with:
         global-json-file: global.json
 
-    - name: Build
-      run: |
-        pwsh -noprofile -command "& ./build.ps1 -TaskList Set-Configuration,Build -properties @{'Database' = 'SQLite';'ConnectionString'='Data Source=${{github.workspace}}\current-test-configuration\NHibernate.db;DateTimeFormatString=yyyy-MM-dd HH:mm:ss.FFFFFFF;'}"
-
-    - name: Restore NUnit console
-      working-directory: Tools
-      run: dotnet restore ./packages.csproj --packages .
-
-    - name: Test
-      shell: pwsh
-      run: |
-        $console = (Get-ChildItem ./Tools -Recurse -Filter nunit3-console.exe | Select-Object -First 1).FullName
-        $failed = 0
-        foreach ($project in 'NHibernate.TestDatabaseSetup', 'NHibernate.Test', 'NHibernate.Test.VisualBasic') {
-          $runArgs = @("src/$project/bin/Release/net48/$project.dll", '--labels=Before', '--noresult')
-          if ('${{matrix.ARCH}}' -eq 'x86') { $runArgs += '--x86' }
-          & $console @runArgs
-          if ($LASTEXITCODE -ne 0) { $failed++ }
-        }
-        exit $failed
+    - name: Build and Test
+      shell: cmd
+      run: Tools\nant\bin\NAnt.exe -t:net-4.0 /f:teamcity.build -D:skip.manual=true -D:CCNetLabel=-1 -D:config.teamcity=${{matrix.CONFIG}}
