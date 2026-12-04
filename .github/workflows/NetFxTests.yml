@@ -26,6 +26,23 @@ jobs:
       with:
         global-json-file: global.json
 
+    # NAnt compiles the testResult script of teamcity.build against these reference assemblies.
+    - name: Install .NET Framework 4.0 reference assemblies
+      shell: pwsh
+      run: |
+        $id = 'microsoft.netframework.referenceassemblies.net40'
+        $version = (Invoke-RestMethod "https://api.nuget.org/v3-flatcontainer/$id/index.json").versions | Where-Object { $_ -notmatch '-' } | Select-Object -Last 1
+        $package = Join-Path $env:RUNNER_TEMP "$id.zip"
+        Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/$id/$version/$id.$version.nupkg" -OutFile $package
+        $extracted = Join-Path $env:RUNNER_TEMP $id
+        Expand-Archive $package $extracted
+        foreach ($root in $env:ProgramFiles, ${env:ProgramFiles(x86)}) {
+          $target = Join-Path $root 'Reference Assemblies\Microsoft\Framework\.NETFramework\v4.0'
+          if (Test-Path (Join-Path $target 'System.dll')) { continue }
+          New-Item $target -ItemType Directory -Force | Out-Null
+          Copy-Item (Join-Path $extracted 'build\.NETFramework\v4.0\*') $target -Recurse -Force
+        }
+
     - name: Build and Test
       shell: cmd
       run: Tools\nant\bin\NAnt.exe -t:net-4.0 /f:teamcity.build -D:skip.manual=true -D:CCNetLabel=-1 -D:config.teamcity=${{matrix.CONFIG}}
