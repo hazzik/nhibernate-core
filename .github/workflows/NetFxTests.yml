@@ -43,6 +43,10 @@ jobs:
           Copy-Item (Join-Path $extracted 'build\.NETFramework\v4.0\*') $target -Recurse -Force
         }
 
+    # PEVerify.exe needs MSVCR100.dll, which the runner image does not include.
+    - name: Install Visual C++ 2010 runtime
+      run: choco install vcredist2010 -y --no-progress
+
     - name: Build and Test
       shell: cmd
       run: Tools\nant\bin\NAnt.exe -t:net-4.0 /f:teamcity.build -D:skip.manual=true -D:CCNetLabel=-1 -D:config.teamcity=${{matrix.CONFIG}}
